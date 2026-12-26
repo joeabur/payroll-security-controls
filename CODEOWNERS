@@ -1,0 +1,9 @@
+# Security-critical controls require security engineering review.
+# Replace handles/teams with your actual GitHub/GitLab owners.
+
+/cloudflare/ @joeabur
+/gcp/        @joeabur
+/gitlab/     @joeabur
+/loki/       @joeabur
+/docs/       @joeabur
+SECURITY.md  @joeabur

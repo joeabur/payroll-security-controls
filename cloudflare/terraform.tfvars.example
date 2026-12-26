@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (DO NOT COMMIT terraform.tfvars) or pass via CI variables.
+
+cloudflare_zone_id = "0123456789abcdef0123456789abcdef"
+payroll_api_host   = "api.payroll.example.co.ke"

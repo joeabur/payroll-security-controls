@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (DO NOT COMMIT terraform.tfvars) or pass via CI variables.
+
+project_id          = "my-payroll-prod"
+region              = "africa-south1"
+payroll_service_name = "payroll-api"
+
+# Least-privilege runtime service account (Cloud Run/GKE workload identity).
+payroll_runtime_service_account = "payroll-api-runtime@my-payroll-prod.iam.gserviceaccount.com"
+
+# Cloud Monitoring notification channels (PagerDuty/Slack/email) for security alerts.
+security_alert_notification_channels = [
+  "projects/my-payroll-prod/notificationChannels/1234567890123456789",
+]
+
+# Optional: adjust if app logs are not in Cloud Run stdout.
+# log_name = "run.googleapis.com%2Fstdout"

@@ -1,9 +1,16 @@
 # security-controls/gitlab/.gitlab-ci.security.yml
 # Layer C — preventive CI gates for VULN-01 / VULN-02 / ALT-01.
-# Include this file from the main .gitlab-ci.yml:
+# Include this file from the main service repo .gitlab-ci.yml:
 #
 #   include:
 #     - local: security-controls/gitlab/.gitlab-ci.security.yml
+#
+# Adapt paths to the exact service repo layout by overriding these CI/CD variables
+# (Settings > CI/CD > Variables, or in the including .gitlab-ci.yml):
+#   SECURITY_TEST_DIR        default: tests/security
+#   VULN01_SSRF_TEST_PATH    default: ${SECURITY_TEST_DIR}/test_vuln01_ssrf_image_import.py
+#   VULN02_AMOUNT_TEST_PATH  default: ${SECURITY_TEST_DIR}/test_vuln02_transfer_amount.py
+#   ALT01_AUTHZ_TEST_PATH    default: ${SECURITY_TEST_DIR}/test_alt01_object_authz.py
 #
 # These jobs are blocking (no allow_failure). Merge/deploy must fail on findings.
 
@@ -15,6 +22,11 @@ stages:
 variables:
   SEMGREP_RULES_DIR: "security-controls/gitlab/semgrep"
   GITLEAKS_CONFIG: "security-controls/gitlab/gitleaks/.gitleaks.toml"
+  SECURITY_TEST_DIR: "tests/security"
+  # Exact service-repo test paths (override per service layout; defaults match vAPI PR security regression suite).
+  VULN01_SSRF_TEST_PATH: "tests/security/test_vuln01_ssrf_image_import.py"
+  VULN02_AMOUNT_TEST_PATH: "tests/security/test_vuln02_transfer_amount.py"
+  ALT01_AUTHZ_TEST_PATH: "tests/security/test_alt01_object_authz.py"
 
 # -----------------------------------------------------------------------------
 # REQUIRED TEST STAGE (blocking)
@@ -22,17 +34,17 @@ variables:
 # findings are missing or failing. These tests are the authoritative app-level
 # proof that VULN-01/VULN-02/ALT-01 are fixed.
 #
-# Expected test names/paths (from vAPI PR security regression suite; update
-# paths to match the service repo layout):
-#   - tests/security/test_vuln01_ssrf_image_import.py::test_image_import_rejects_localhost
-#   - tests/security/test_vuln01_ssrf_image_import.py::test_image_import_rejects_metadata_ip
-#   - tests/security/test_vuln01_ssrf_image_import.py::test_image_import_rejects_internal_path
-#   - tests/security/test_vuln02_transfer_amount.py::test_transfer_rejects_negative_amount
-#   - tests/security/test_vuln02_transfer_amount.py::test_transfer_rejects_zero_amount
-#   - tests/security/test_alt01_object_authz.py::test_account_read_denies_other_tenant_user
-#   - tests/security/test_alt01_object_authz.py::test_transfer_denies_from_account_not_owned
-#
-# The job below fails if any required test file is missing OR if tests fail.
+# Expected test names (default vAPI PR security regression suite):
+#   VULN-01: tests/security/test_vuln01_ssrf_image_import.py
+#     - test_image_import_rejects_localhost
+#     - test_image_import_rejects_metadata_ip
+#     - test_image_import_rejects_internal_path
+#   VULN-02: tests/security/test_vuln02_transfer_amount.py
+#     - test_transfer_rejects_negative_amount
+#     - test_transfer_rejects_zero_amount
+#   ALT-01:  tests/security/test_alt01_object_authz.py
+#     - test_account_read_denies_other_tenant_user
+#     - test_transfer_denies_from_account_not_owned
 # -----------------------------------------------------------------------------
 security:required-regression-tests:
   stage: test
@@ -46,19 +58,21 @@ security:required-regression-tests:
     - pip install --no-cache-dir pytest
     - if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi
     - if [ -f requirements-dev.txt ]; then pip install --no-cache-dir -r requirements-dev.txt; fi
+    - if [ -f pyproject.toml ]; then pip install --no-cache-dir -e ".[dev]" || pip install --no-cache-dir -e . || true; fi
   script:
     - set -euo pipefail
     - echo "Verifying required security regression tests exist (VULN-01/VULN-02/ALT-01)..."
     - |
       REQUIRED_TESTS=(
-        "tests/security/test_vuln01_ssrf_image_import.py"
-        "tests/security/test_vuln02_transfer_amount.py"
-        "tests/security/test_alt01_object_authz.py"
+        "${VULN01_SSRF_TEST_PATH}"
+        "${VULN02_AMOUNT_TEST_PATH}"
+        "${ALT01_AUTHZ_TEST_PATH}"
       )
       MISSING=0
       for t in "${REQUIRED_TESTS[@]}"; do
         if [ ! -f "$t" ]; then
           echo "ERROR: required security regression test missing: $t"
+          echo "       Set VULN01_SSRF_TEST_PATH / VULN02_AMOUNT_TEST_PATH / ALT01_AUTHZ_TEST_PATH to the exact service repo path."
           MISSING=1
         else
           echo "OK: found $t"
@@ -71,9 +85,10 @@ security:required-regression-tests:
     - echo "Running required security regression tests..."
     - |
       pytest -q --maxfail=1 \
-        tests/security/test_vuln01_ssrf_image_import.py \
-        tests/security/test_vuln02_transfer_amount.py \
-        tests/security/test_alt01_object_authz.py
+        --junitxml=security-test-report.xml \
+        "${VULN01_SSRF_TEST_PATH}" \
+        "${VULN02_AMOUNT_TEST_PATH}" \
+        "${ALT01_AUTHZ_TEST_PATH}"
   artifacts:
     when: always
     reports:

@@ -19,3 +19,5 @@ terraform.rc
 .idea/
 .vscode/
 *.swp
+__pycache__/
+*.pyc

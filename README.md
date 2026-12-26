@@ -64,6 +64,11 @@ flowchart TD
 - `gitlab/` — Layer C: GitLab CI SAST/secret-detection/test gates (Semgrep rules, gitleaks config)
 - `loki/` — Layer D: Grafana Loki / LogQL alerting rules
 - `docs/architecture.md` — control-flow architecture and per-finding placement
+- `docs/deployment-runbook.md` — deploy/verify/rollback runbook
+- `docs/control-matrix.md` — finding-to-control mapping, evidence, owners, verification
+- `docs/ci-test-path-mapping.md` — CI variable mapping for exact service-repo test paths
+- `templates/tests/security/` — reference pytest regression-test templates (adapt to service repo layout)
+- `cloudflare/terraform.tfvars.example`, `gcp/terraform.tfvars.example` — variable templates (no secrets)
 
 Artifacts are named/prefixed by finding ID (`vuln-01`, `vuln-02`, `alt-01`) so they can be reviewed and merged independently.
 

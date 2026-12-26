@@ -9,16 +9,22 @@ title = "Payroll security-controls gitleaks config"
 useDefault = true
 
 [allowlist]
-description = "Allowlisted non-secret test fixtures and docs"
+description = "Allowlisted non-secret test fixtures, docs, and Terraform secret resource identifiers"
 paths = [
   '''(^|/)docs?/''',
   '''(^|/)tests?/fixtures/''',
+  '''(^|/)templates/tests?/''',
   '''\.md$''',
 ]
 regexes = [
   '''EXAMPLE(_|-)?(KEY|SECRET|TOKEN|PASSWORD)''',
   '''CHANGEME''',
   '''<REDACTED>''',
+  '''vuln0[12]-payroll-[a-z0-9-]+''',
+]
+stopwords = [
+  "vuln01-payroll-jwt-signing-key",
+  "vuln01-payroll-db-credentials",
 ]
 
 [[rules]]
