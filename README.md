@@ -8,6 +8,55 @@ This repo contains concrete, runnable artifacts derived from three confirmed pen
 - **VULN-02 (Critical):** `POST /transfer` accepts negative `amount`, crediting sender (fictitious balance creation).
 - **ALT-01 (Critical):** Account-read/transfer endpoints do not verify caller owns `accountId`/`fromAccount` (IDOR / broken object-level authz on money-moving endpoint).
 
+## Architecture (control flow)
+
+```mermaid
+flowchart LR
+    U[User / Tenant Client] --> CF[Cloudflare Edge]
+    CF -->|WAF + API Shield + Rate Limit\nLayer A| CA[Cloud Armor / HTTPS LB]
+    CA -->|L7 policy backstops\nLayer B| APP[Payroll API\nCloud Run / GKE]
+    APP --> SQL[(Cloud SQL)]
+    APP --> SM[Secret Manager\nJWT key / DB creds]
+    APP --> LOG[Cloud Logging]
+    LOG --> MET[Log-based Metrics]
+    MET --> ALERT[Cloud Monitoring Alerts]
+    LOG --> LOKI[Loki / Grafana]
+    LOKI --> LALERT[Loki LogQL Alerts\nLayer D]
+
+    CI[GitLab CI\nLayer C: Semgrep + gitleaks + required tests] -->|blocks merge/deploy| APP
+```
+
+### Per-finding control placement
+
+```mermaid
+flowchart TD
+    subgraph VULN01[VULN-01 SSRF image_url/webhook -> /internal/secret]
+      A1[Layer A Cloudflare\nBlock localhost/metadata/RFC1918/file/gopher\nBlock /internal/* at edge]
+      B1[Layer B GCP\nJWT/DB creds in Secret Manager + IAM\nLog metric+alert on metadata/internal SSRF indicators]
+      C1[Layer C GitLab CI\nSemgrep: outbound HTTP from unvalidated input\nSecret detection + required SSRF tests]
+      D1[Layer D Loki\nAlert: metadata/internal SSRF indicators\nAlert: forged-admin token claim mismatch]
+      A1 --> B1 --> C1 --> D1
+    end
+
+    subgraph VULN02[VULN-02 Negative amount transfer]
+      A2[Layer A Cloudflare\nAPI Shield schema minimum 0.01\nWAF backstop amount <= 0 on /transfer]
+      B2[Layer B GCP\nCloud Armor mirror amount<=0\nLog metric+alert on amount<=0 / balance anomaly]
+      C2[Layer C GitLab CI\nSemgrep: amount missing >0 bound before DB write\nRequired negative-amount tests]
+      D2[Layer D Loki\nAlert: amount<=0 transfer events\nAlert: sender new_balance > prior_balance]
+      A2 --> B2 --> C2 --> D2
+    end
+
+    subgraph ALT01[ALT-01 IDOR / broken object authz]
+      A3[Layer A Cloudflare\nRate limit account-read/transfer\nNOTE: cannot enforce object ownership]
+      B3[Layer B GCP\nAlert: one principal reads >N distinct account IDs\nor sequential/high-volume access]
+      C3[Layer C GitLab CI\nSemgrep: request-supplied ID used without ownership check\nRequired cross-tenant authz tests]
+      D3[Layer D Loki\nAlert: one token/principal accesses >N distinct account IDs]
+      A3 --> B3 --> C3 --> D3
+    end
+```
+
+> Full details: [`docs/architecture.md`](docs/architecture.md)
+
 ## Structure
 
 - `cloudflare/` — Layer A: Cloudflare WAF / API Shield / rate-limit controls (Terraform, `cloudflare` provider)
