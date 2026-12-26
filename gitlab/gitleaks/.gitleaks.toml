@@ -1,0 +1,61 @@
+# security-controls/gitlab/gitleaks/.gitleaks.toml
+# Layer C — secret detection (blocking). Fails pipeline on hard-coded secrets.
+# Covers: JWT secrets/signing keys, DB passwords/connection strings, API keys/tokens.
+
+title = "Payroll security-controls gitleaks config"
+
+[extend]
+# Use built-in gitleaks rules as baseline, then add project-specific rules below.
+useDefault = true
+
+[allowlist]
+description = "Allowlisted non-secret test fixtures and docs"
+paths = [
+  '''(^|/)docs?/''',
+  '''(^|/)tests?/fixtures/''',
+  '''\.md$''',
+]
+regexes = [
+  '''EXAMPLE(_|-)?(KEY|SECRET|TOKEN|PASSWORD)''',
+  '''CHANGEME''',
+  '''<REDACTED>''',
+]
+
+[[rules]]
+id = "vuln01-jwt-signing-key-hardcoded"
+description = "VULN-01: Hard-coded JWT signing key/secret (must come from Secret Manager)"
+regex = '''(?i)(jwt[_-]?(secret|signing[_-]?key|private[_-]?key)|token[_-]?signing[_-]?key)\s*[:=]\s*["']([A-Za-z0-9_\-\.=+/]{16,})["']'''
+tags = ["jwt", "secret", "vuln-01", "critical"]
+keywords = ["jwt", "signing", "secret"]
+
+[[rules]]
+id = "vuln01-db-password-hardcoded"
+description = "VULN-01: Hard-coded DB password/credential (must come from Secret Manager)"
+regex = '''(?i)(db[_-]?password|database[_-]?password|postgres[_-]?password|mysql[_-]?password|db[_-]?pass)\s*[:=]\s*["']([^"'\s]{8,})["']'''
+tags = ["db", "password", "vuln-01", "critical"]
+keywords = ["db_password", "database_password", "postgres_password"]
+
+[[rules]]
+id = "vuln01-db-connection-string-hardcoded"
+description = "VULN-01: Hard-coded DB connection string with embedded credentials"
+regex = '''(?i)(postgres(?:ql)?|mysql|mongodb|mssql):\/\/[^:\s"'@]+:[^@\s"']+@[^"'\s]+'''
+tags = ["db", "connection-string", "vuln-01", "critical"]
+
+[[rules]]
+id = "generic-api-key-hardcoded"
+description = "Hard-coded API key/token"
+regex = '''(?i)(api[_-]?key|api[_-]?token|secret[_-]?key|access[_-]?token|private[_-]?token)\s*[:=]\s*["']([A-Za-z0-9_\-\.=]{16,})["']'''
+tags = ["api", "key", "secret"]
+keywords = ["api_key", "api_token", "secret_key", "access_token"]
+
+[[rules]]
+id = "gcp-service-account-key-json"
+description = "GCP service account private key JSON (use workload identity instead)"
+regex = '''"type"\s*:\s*"service_account"'''
+tags = ["gcp", "service-account", "critical"]
+
+[[rules]]
+id = "private-key-block"
+description = "Embedded private key material"
+regex = '''-----BEGIN (RSA|EC|OPENSSH|PGP|DSA)? ?PRIVATE KEY-----'''
+tags = ["private-key", "critical"]

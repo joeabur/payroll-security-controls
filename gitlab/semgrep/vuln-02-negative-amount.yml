@@ -1,0 +1,85 @@
+rules:
+  - id: vuln-02-transfer-amount-missing-positive-bound-check
+    message: >-
+      VULN-02 (Negative amount): Money/amount value from request is used in a transfer/balance
+      operation without a visible > 0 bound check. Reject amount <= 0 (and enforce maximum/precision)
+      before any DB write. A negative amount can reverse debits/credits.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      category: security
+      finding: VULN-02
+      cwe: "CWE-20: Improper Input Validation"
+      owasp: "A04:2021 Insecure Design"
+      confidence: MEDIUM
+      impact: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: |
+              def $FUNC(...):
+                ...
+                $AMOUNT = $REQ.json.get("amount", ...)
+                ...
+                $DB.execute($SQL, (..., $AMOUNT, ...))
+          - pattern: |
+              def $FUNC(...):
+                ...
+                $AMOUNT = float($REQ.json["amount"])
+                ...
+                $DB.execute($SQL, (..., $AMOUNT, ...))
+          - pattern: |
+              def $FUNC(...):
+                ...
+                $AMOUNT = $REQ.get_json(...).get("amount")
+                ...
+                $CUR.execute($SQL, (..., $AMOUNT, ...))
+      - pattern-not: |
+          def $FUNC(...):
+            ...
+            if $AMOUNT <= 0:
+              ...
+            ...
+      - pattern-not: |
+          def $FUNC(...):
+            ...
+            if $AMOUNT < 0:
+              ...
+            ...
+      - pattern-not: |
+          def $FUNC(...):
+            ...
+            if $AMOUNT <= Decimal("0"):
+              ...
+            ...
+
+  - id: vuln-02-negative-amount-used-in-balance-arithmetic
+    message: >-
+      VULN-02: Transfer amount from request is used directly in balance arithmetic. Ensure the
+      amount is validated as > 0 (minimum 0.01 for currency) before computing balances or writing
+      to the database; reject zero/negative values.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      category: security
+      finding: VULN-02
+      cwe: "CWE-20"
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: $SENDER_BALANCE = $SENDER_BALANCE - $AMOUNT
+          - pattern: $SENDER["balance"] = $SENDER["balance"] - $AMOUNT
+          - pattern: $ACCOUNT.balance = $ACCOUNT.balance - $AMOUNT
+          - pattern: $NEW_BALANCE = $OLD_BALANCE - $AMOUNT
+      - pattern-either:
+          - pattern-inside: |
+              def transfer(...):
+                ...
+          - pattern-inside: |
+              def send_money(...):
+                ...
+          - pattern-inside: |
+              def create_transfer(...):
+                ...
+    metavariable-regex:
+      metavariable: $AMOUNT
+      regex: "(?i).*(amount|amt|value|sum).*"

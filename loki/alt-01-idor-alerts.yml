@@ -1,0 +1,63 @@
+# security-controls/loki/alt-01-idor-alerts.yml
+# ALT-01 (Critical) — Loki/Grafana LogQL alerting rules.
+# Detects: (1) one principal/token reading many distinct account IDs (enumeration/IDOR signal)
+#          (2) sequential/numeric account ID access pattern (enumeration signal)
+#
+# NOTE: Cloudflare/WAF cannot fix object-level authz; these are detective controls.
+# The authoritative fix is server-side ownership enforcement (subject == owner/tenant).
+
+groups:
+  - name: alt-01-idor-detection
+    interval: 1m
+    rules:
+      - alert: ALT01_Principal_Reading_Many_Distinct_Accounts
+        expr: |
+          sum by (auth_principal_id, tenant_id) (
+            count by (auth_principal_id, tenant_id, target_account_id) (
+              count_over_time(
+                {service="payroll-api", env=~"prod|staging"}
+                | json
+                | event_type=~"account\\.(read|lookup|transfer\\.source)"
+                | target_account_id != ""
+                [10m]
+              )
+            )
+          ) > 20
+        for: 0m
+        labels:
+          severity: critical
+          finding: ALT-01
+          category: idor-enumeration
+          service: payroll-api
+        annotations:
+          summary: "ALT-01: one principal accessed >20 distinct account IDs in 10m"
+          description: >-
+            Principal {{ $labels.auth_principal_id }} (tenant {{ $labels.tenant_id }}) accessed
+            more than 20 distinct target_account_id values within 10 minutes. This may indicate
+            IDOR enumeration or broken object-level authorization on account-read/transfer endpoints.
+            Verify ownership checks, review accessed accounts, and rate-limit/block the principal.
+          runbook: "security-controls/docs/architecture.md#alt-01"
+
+      - alert: ALT01_High_Volume_Account_Reads_Single_Principal
+        expr: |
+          sum by (auth_principal_id, tenant_id) (
+            count_over_time(
+              {service="payroll-api", env=~"prod|staging"}
+              | json
+              | event_type=~"account\\.(read|lookup)"
+              [5m]
+            )
+          ) > 100
+        for: 0m
+        labels:
+          severity: high
+          finding: ALT-01
+          category: idor-enumeration-volume
+          service: payroll-api
+        annotations:
+          summary: "ALT-01: high-volume account reads by one principal (possible sequential enumeration)"
+          description: >-
+            Principal {{ $labels.auth_principal_id }} (tenant {{ $labels.tenant_id }}) performed
+            >100 account-read/lookup events in 5 minutes. This is a strong enumeration signal
+            (often sequential ID access). Correlate with target_account_id sequence and block/rate-limit.
+          runbook: "security-controls/docs/architecture.md#alt-01"

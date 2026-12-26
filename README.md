@@ -10,23 +10,39 @@ This repo contains concrete, runnable artifacts derived from three confirmed pen
 
 ## Structure
 
-- `cloudflare/` — Layer A: Cloudflare WAF / API Shield controls (Terraform, `cloudflare` provider)
+- `cloudflare/` — Layer A: Cloudflare WAF / API Shield / rate-limit controls (Terraform, `cloudflare` provider)
 - `gcp/` — Layer B: GCP Secret Manager / IAM / Cloud Armor / log-based metrics & alerts (Terraform)
 - `gitlab/` — Layer C: GitLab CI SAST/secret-detection/test gates (Semgrep rules, gitleaks config)
 - `loki/` — Layer D: Grafana Loki / LogQL alerting rules
+- `docs/architecture.md` — control-flow architecture and per-finding placement
 
 Artifacts are named/prefixed by finding ID (`vuln-01`, `vuln-02`, `alt-01`) so they can be reviewed and merged independently.
 
 ## Status
 
 - [x] Layer A / VULN-01 — Cloudflare SSRF WAF backstop (`cloudflare/vuln-01-ssrf.tf`)
-- [ ] Layer B / VULN-01
-- [ ] Layer C / VULN-01
-- [ ] Layer D / VULN-01
-- [ ] VULN-02 (all layers)
-- [ ] ALT-01 (all layers)
+- [x] Layer B / VULN-01 — Secret Manager + IAM + SSRF detection metric/alert (`gcp/vuln-01-*`)
+- [x] Layer C / VULN-01 — Semgrep SSRF rule + CI gate (`gitlab/semgrep/vuln-01-*`, `.gitlab-ci.security.yml`)
+- [x] Layer D / VULN-01 — Loki SSRF/forged-admin alerts (`loki/vuln-01-ssrf-alerts.yml`)
+- [x] Layer A / VULN-02 — API Shield schema min 0.01 + WAF amount<=0 backstop (`cloudflare/vuln-02-*`)
+- [x] Layer B / VULN-02 — Cloud Armor + log metrics/alerts (`gcp/vuln-02-amount-controls.tf`)
+- [x] Layer C / VULN-02 — Semgrep negative-amount rule + required test gate
+- [x] Layer D / VULN-02 — Loki amount<=0 / balance-integrity alerts (`loki/vuln-02-*`)
+- [x] Layer A / ALT-01 — Rate limits (enumeration slowdown only) (`cloudflare/alt-01-idor-ratelimit.tf`)
+- [x] Layer B / ALT-01 — Enumeration/IDOR suspicion metrics & alerts (`gcp/alt-01-idor-detection.tf`)
+- [x] Layer C / ALT-01 — Semgrep missing object-authz rule + required test gate
+- [x] Layer D / ALT-01 — Loki distinct-account enumeration alerts (`loki/alt-01-idor-alerts.yml`)
+
+## Apply / rollout notes
+
+1. **GCP (Layer B):** apply Terraform in `gcp/` (Secret Manager, metrics, alert policies, Cloud Armor policy). Inject secrets into runtime via `--set-secrets` / workload identity; rotate leaked VULN-01 secrets.
+2. **Cloudflare (Layer A):** apply Terraform in `cloudflare/` (WAF rulesets, API Shield schema validation, rate limits). Enable Request Body Inspection.
+3. **GitLab (Layer C):** include `gitlab/.gitlab-ci.security.yml` from the service repo CI; keep jobs blocking (`allow_failure: false`).
+4. **Loki (Layer D):** load `loki/*.yml` into Grafana Loki ruler / Grafana alerting provisioning.
+5. **App (authoritative fixes):** enforce URL allowlist + egress deny for SSRF, `amount > 0` invariant + DB constraint, and object-level ownership checks on account-read/transfer.
 
 ## Notes
 
-- Controls are defense-in-depth backstops; authoritative fixes belong in application code (URL allowlisting + egress controls, server-side amount validation, object-level authorization).
+- Controls are defense-in-depth backstops; authoritative fixes belong in application code.
 - No secrets/tokens are hard-coded. Cloudflare auth uses `CLOUDFLARE_API_TOKEN` env var; GCP uses workload identity / least-privilege service accounts.
+- Cloudflare cannot enforce object-level authorization (ALT-01); it only rate-limits enumeration.

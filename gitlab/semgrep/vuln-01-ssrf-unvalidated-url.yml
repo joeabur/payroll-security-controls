@@ -1,0 +1,75 @@
+rules:
+  - id: vuln-01-ssrf-outbound-request-from-unvalidated-input
+    message: >-
+      VULN-01 (SSRF): Outbound HTTP request URL is built from request-controlled input
+      without an allowlist/validation step. Validate scheme/host against an allowlist,
+      block loopback/RFC1918/link-local/metadata destinations, and enforce egress controls.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      category: security
+      finding: VULN-01
+      cwe: "CWE-918: Server-Side Request Forgery (SSRF)"
+      owasp: "A10:2021 Server-Side Request Forgery"
+      confidence: MEDIUM
+      impact: HIGH
+      likelihood: HIGH
+    mode: taint
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.args[...]
+      - pattern: request.form.get(...)
+      - pattern: request.form[...]
+      - pattern: request.json.get(...)
+      - pattern: request.json[...]
+      - pattern: request.get_json(...)
+      - pattern: request.values.get(...)
+      - pattern: request.values[...]
+      - pattern: request.data
+    pattern-sinks:
+      - pattern: requests.get($URL, ...)
+      - pattern: requests.post($URL, ...)
+      - pattern: requests.put($URL, ...)
+      - pattern: requests.patch($URL, ...)
+      - pattern: requests.head($URL, ...)
+      - pattern: requests.request(...)
+      - pattern: httpx.get($URL, ...)
+      - pattern: httpx.post($URL, ...)
+      - pattern: httpx.put($URL, ...)
+      - pattern: httpx.request(...)
+      - pattern: urllib.request.urlopen($URL, ...)
+      - pattern: urllib.request.Request($URL, ...)
+      - pattern: http.client.HTTPConnection.request(..., $URL, ...)
+    pattern-sanitizers:
+      - pattern: validate_url(...)
+      - pattern: is_allowed_url(...)
+      - pattern: assert_allowed_url(...)
+      - pattern: sanitize_url(...)
+      - pattern: urllib.parse.urlparse(...)
+      - pattern: urlparse(...)
+
+  - id: vuln-01-ssrf-image-url-field-direct-to-http-client
+    message: >-
+      VULN-01 (SSRF): image_url/webhook URL field appears to flow directly into an outbound
+      HTTP client call. This matches the confirmed SSRF pattern. Add strict allowlist validation
+      and block internal/metadata destinations before making the request.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      category: security
+      finding: VULN-01
+      cwe: "CWE-918"
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: requests.get($OBJ.get("image_url", ...), ...)
+          - pattern: requests.get($OBJ["image_url"], ...)
+          - pattern: requests.post($OBJ.get("image_url", ...), ...)
+          - pattern: requests.post($OBJ["image_url"], ...)
+          - pattern: requests.get($OBJ.get("webhook_url", ...), ...)
+          - pattern: requests.get($OBJ.get("webhook", ...), ...)
+          - pattern: requests.get($OBJ["webhook_url"], ...)
+          - pattern: urllib.request.urlopen($OBJ.get("image_url", ...), ...)
+          - pattern: urllib.request.urlopen($OBJ["image_url"], ...)
+          - pattern: httpx.get($OBJ.get("image_url", ...), ...)
+          - pattern: httpx.get($OBJ["image_url"], ...)

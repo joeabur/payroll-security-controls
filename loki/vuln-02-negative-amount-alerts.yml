@@ -1,0 +1,55 @@
+# security-controls/loki/vuln-02-negative-amount-alerts.yml
+# VULN-02 (Critical) — Loki/Grafana LogQL alerting rules.
+# Detects: (1) transfer attempts with amount <= 0
+#          (2) sender balance increased after transfer (fictitious balance creation signal)
+
+groups:
+  - name: vuln-02-negative-amount-detection
+    interval: 1m
+    rules:
+      - alert: VULN02_Negative_Or_Zero_Transfer_Amount
+        expr: |
+          sum(count_over_time(
+            {service="payroll-api", env=~"prod|staging"}
+            | json
+            | event_type=~"transfer\\.(attempt|accepted|completed|failed)"
+            | transfer_amount <= 0
+            [5m]
+          )) > 0
+        for: 0m
+        labels:
+          severity: critical
+          finding: VULN-02
+          category: input-validation
+          service: payroll-api
+        annotations:
+          summary: "VULN-02: transfer amount <= 0 observed"
+          description: >-
+            A transfer event with amount <= 0 was logged. Negative/zero amounts must be rejected
+            server-side (and at edge). This matches the confirmed VULN-02 exploit pattern that can
+            credit the sender and create fictitious balance. Investigate principal, tenant,
+            from/to accounts, and whether any balance mutation was committed.
+          runbook: "security-controls/docs/architecture.md#vuln-02"
+
+      - alert: VULN02_Sender_Balance_Increased_On_Transfer
+        expr: |
+          sum(count_over_time(
+            {service="payroll-api", env=~"prod|staging"}
+            | json
+            | event_type="transfer.completed"
+            | transfer_new_sender_balance > transfer_prior_sender_balance
+            [5m]
+          )) > 0
+        for: 0m
+        labels:
+          severity: critical
+          finding: VULN-02
+          category: balance-integrity
+          service: payroll-api
+        annotations:
+          summary: "VULN-02: sender balance increased after transfer"
+          description: >-
+            A completed transfer resulted in sender new_balance > prior_balance. For a normal debit
+            this should not occur and may indicate negative-amount exploitation (VULN-02) or another
+            balance-integrity defect. Freeze affected accounts/tenants pending investigation.
+          runbook: "security-controls/docs/architecture.md#vuln-02"

@@ -1,0 +1,72 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Payroll Transfer API (VULN-02 schema validation subset)",
+    "version": "1.0.0",
+    "description": "Minimal schema used by Cloudflare API Shield to reject non-positive transfer amounts."
+  },
+  "paths": {
+    "/transfer": {
+      "post": {
+        "operationId": "postTransfer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["fromAccount", "toAccount", "amount"],
+                "additionalProperties": true,
+                "properties": {
+                  "fromAccount": { "type": "string", "minLength": 1 },
+                  "toAccount": { "type": "string", "minLength": 1 },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "exclusiveMinimum": 0,
+                    "multipleOf": 0.01
+                  },
+                  "currency": { "type": "string", "minLength": 3, "maxLength": 3 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      }
+    },
+    "/api/v1/transfer": {
+      "post": {
+        "operationId": "postApiV1Transfer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["fromAccount", "toAccount", "amount"],
+                "additionalProperties": true,
+                "properties": {
+                  "fromAccount": { "type": "string", "minLength": 1 },
+                  "toAccount": { "type": "string", "minLength": 1 },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "exclusiveMinimum": 0,
+                    "multipleOf": 0.01
+                  },
+                  "currency": { "type": "string", "minLength": 3, "maxLength": 3 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      }
+    }
+  }
+}

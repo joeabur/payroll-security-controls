@@ -1,0 +1,87 @@
+rules:
+  - id: alt-01-request-id-used-in-db-access-without-ownership-check
+    message: >-
+      ALT-01 (IDOR/BOLA): A request-supplied account/resource ID is used in a DB lookup/update
+      without a visible ownership check against the authenticated principal/session. Enforce
+      object-level authorization (e.g., WHERE owner_id = current_user.id / tenant_id check)
+      before returning or mutating the resource.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      category: security
+      finding: ALT-01
+      cwe: "CWE-639: Authorization Bypass Through User-Controlled Key"
+      owasp: "A01:2021 Broken Access Control"
+      confidence: MEDIUM
+      impact: HIGH
+      likelihood: HIGH
+    mode: taint
+    pattern-sources:
+      - pattern: request.args.get("account_id", ...)
+      - pattern: request.args["account_id"]
+      - pattern: request.view_args["account_id"]
+      - pattern: request.json.get("account_id", ...)
+      - pattern: request.json["account_id"]
+      - pattern: request.json.get("fromAccount", ...)
+      - pattern: request.json["fromAccount"]
+      - pattern: request.json.get("from_account", ...)
+      - pattern: request.json["from_account"]
+      - pattern: request.get_json(...).get("account_id")
+      - pattern: request.get_json(...).get("fromAccount")
+    pattern-sinks:
+      - pattern: $DB.execute($SQL, (..., $ID, ...))
+      - pattern: $CUR.execute($SQL, (..., $ID, ...))
+      - pattern: $MODEL.query.filter_by(id=$ID, ...)
+      - pattern: $MODEL.query.get($ID)
+      - pattern: $MODEL.query.filter($MODEL.id == $ID, ...)
+      - pattern: Account.query.filter_by(id=$ID, ...)
+      - pattern: Account.query.get($ID)
+    pattern-sanitizers:
+      - pattern: $OBJ.owner_id == $USER.id
+      - pattern: $OBJ.user_id == $USER.id
+      - pattern: $OBJ.tenant_id == $USER.tenant_id
+      - pattern: current_user.id
+      - pattern: g.current_user.id
+      - pattern: authorize_owner(...)
+      - pattern: assert_owner(...)
+      - pattern: check_ownership(...)
+
+  - id: alt-01-transfer-from-account-not-compared-to-authenticated-user
+    message: >-
+      ALT-01 (Broken object authz on money-moving endpoint): transfer uses a request-supplied
+      fromAccount/from_account without comparing it to the authenticated user's owned account.
+      Verify account ownership (and tenant) server-side before debiting.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      category: security
+      finding: ALT-01
+      cwe: "CWE-863: Incorrect Authorization"
+      confidence: MEDIUM
+      impact: CRITICAL
+    patterns:
+      - pattern-either:
+          - pattern: |
+              def transfer(...):
+                ...
+                $FROM = $REQ.json["fromAccount"]
+                ...
+                $DB.execute($SQL, (..., $FROM, ...))
+          - pattern: |
+              def transfer(...):
+                ...
+                $FROM = $REQ.json.get("from_account")
+                ...
+                $CUR.execute($SQL, (..., $FROM, ...))
+      - pattern-not: |
+          def transfer(...):
+            ...
+            if $ACCOUNT.owner_id != $USER.id:
+              ...
+            ...
+      - pattern-not: |
+          def transfer(...):
+            ...
+            if $ACCOUNT.user_id != current_user.id:
+              ...
+            ...

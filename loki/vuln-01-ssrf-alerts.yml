@@ -1,0 +1,65 @@
+# security-controls/loki/vuln-01-ssrf-alerts.yml
+# VULN-01 (Critical) — Loki/Grafana LogQL alerting rules.
+# Detects: (1) SSRF attempts targeting metadata/internal endpoints (image_url/webhook import path)
+#          (2) forged-admin token usage signal (is_admin:true token for session that logged in with isAdmin:false)
+#
+# Deploy as Grafana Loki ruler rules (ruler API) or Grafana Alerting provisioning.
+# Assumes structured JSON logs shipped to Loki with labels: service, env, tenant.
+
+groups:
+  - name: vuln-01-ssrf-detection
+    interval: 1m
+    rules:
+      - alert: VULN01_SSRF_Metadata_Or_Internal_Target
+        expr: |
+          sum(count_over_time(
+            {service="payroll-api", env=~"prod|staging"}
+            | json
+            | (
+                (ssrf_destination_ip="169.254.169.254")
+                or (ssrf_destination_host=~"(?i)(169\\.254\\.169\\.254|metadata\\.google\\.internal|metadata\\.google|metadata\\.goog)")
+                or (ssrf_destination_url=~"(?i).*(169\\.254\\.169\\.254|metadata\\.google\\.internal|metadata\\.google|/internal/secret|/internal/).*")
+                or (image_url=~"(?i).*(169\\.254\\.169\\.254|metadata\\.google\\.internal|localhost|127\\.0\\.0\\.1|\\[::1\\]|10\\.[0-9]+\\.[0-9]+\\.[0-9]+|192\\.168\\.[0-9]+\\.[0-9]+|172\\.(1[6-9]|2[0-9]|3[0-1])\\.[0-9]+\\.[0-9]+|file://|gopher://).*")
+                or (http_request_path=~"(?i)^/internal(/.*)?$")
+              )
+            [5m]
+          )) > 0
+        for: 0m
+        labels:
+          severity: critical
+          finding: VULN-01
+          category: ssrf
+          service: payroll-api
+        annotations:
+          summary: "VULN-01: SSRF target is metadata/internal endpoint"
+          description: >-
+            A request/log event indicates an SSRF-prone field (image_url/webhook) or outbound
+            destination targeted metadata/internal infrastructure (169.254.169.254,
+            metadata.google.internal, /internal/*). This matches the confirmed VULN-01 exploit path.
+            Investigate source principal/tenant/IP, confirm WAF block, and assess secret exfiltration.
+          runbook: "security-controls/docs/architecture.md#vuln-01"
+
+      - alert: VULN01_Forged_Admin_Token_Claim_Mismatch
+        expr: |
+          sum by (tenant_id, principal_id) (count_over_time(
+            {service="payroll-api", env=~"prod|staging"}
+            | json
+            | event_type="auth.token.validated"
+            | auth_is_admin="true"
+            | login_is_admin="false"
+            [10m]
+          )) > 0
+        for: 0m
+        labels:
+          severity: critical
+          finding: VULN-01
+          category: auth-token-forgery
+          service: payroll-api
+        annotations:
+          summary: "VULN-01: admin-claim token used for session that logged in without admin"
+          description: >-
+            Detected token with is_admin:true for a session/principal whose login context
+            recorded isAdmin:false. This is a high-signal indicator of forged JWT claims
+            (possible VULN-01 JWT signing key compromise). Revoke sessions, rotate JWT signing key
+            in Secret Manager, and investigate source IP/tenant/account activity.
+          runbook: "security-controls/docs/architecture.md#vuln-01"
